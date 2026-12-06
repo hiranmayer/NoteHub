@@ -1,14 +1,25 @@
 # NoteHub
 
-NoteHub is a responsive personal notes workspace built with React and Vite. It uses Supabase Authentication and a Supabase Postgres database to provide private, cloud-saved notes with rich text editing.
+**NoteHub** is a cloud-based personal notes workspace built with React and Vite. It uses Supabase Authentication and Supabase Postgres to keep each user's notes private and synchronized across sessions.
+
+## Live application
+
+**Production:** https://note-hub-coral-delta.vercel.app  
+**GitHub:** https://github.com/hiranmayer/NoteHub
+
+The application is deployed on Vercel. The production build is generated from the `main` branch.
 
 ## Features
 
-- Email/password authentication and sign-out
+- Email/password registration, login, and sign-out
 - Create, edit, delete, search, and pin notes
 - Create, rename, delete, and organize notes in personal folders
+- Expandable folders in the sidebar
+- Move notes between folders using sidebar drag-and-drop
+- Remove a note from a folder or permanently delete it with a confirmation step
 - Pinned and all-notes dashboard filters
 - Rich text editing with TipTap
+- Note color options
 - Keyboard shortcuts:
   - `Cmd/Ctrl+B` for bold
   - `Cmd/Ctrl+I` for italic
@@ -27,23 +38,25 @@ NoteHub is a responsive personal notes workspace built with React and Vite. It u
 - Lucide React
 - Sonner
 - CSS
+- Vercel (deployment)
 
 ## Architecture and data flow
 
 - `src/App.jsx` manages authentication state, dashboard state, note filters, search, editor state, and sign-out.
 - `src/pages/Auth.jsx` provides login and registration through Supabase Auth.
 - `src/components/RichTextEditor.jsx` maintains the TipTap editor and persists editor HTML to React state through `onChange`.
+- `src/components/Sidebar.jsx` provides navigation, folder expansion, and sidebar note interactions.
 - `src/services/notesService.js` is the data-access layer for notes:
   - queries include the authenticated `user_id`
-  - inserts set `user_id` from `supabase.auth.getUser()`
+  - inserts set `user_id` from the authenticated Supabase user
   - updates and deletes restrict both `id` and `user_id`
-- Supabase RLS is the final authorization boundary for all note operations.
+- Supabase Row Level Security (RLS) is the final authorization boundary for database operations.
 
-The dashboard loads notes after authentication, combines search text with the active All/Pinned filter, and updates the local note list optimistically or after successful database operations.
+The dashboard loads notes after authentication, combines search text with the active All/Pinned filter, and updates the local note list as database operations complete.
 
 ## Supabase database schema
 
-Create a `notes` table in Supabase with the following fields:
+The application uses a `notes` table with these fields:
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -51,51 +64,49 @@ Create a `notes` table in Supabase with the following fields:
 | `user_id` | `uuid` | References `auth.users(id)` |
 | `title` | `text` | Note title |
 | `content` | `text` | TipTap HTML |
-| `category` | `text` | Personal, Work, Study, or Ideas |
-| `color` | `text` | Defaults to `default` |
+| `category` | `text` | Note category |
+| `color` | `text` | Note color; defaults to `default` |
 | `folder_id` | `uuid` | Nullable; references `folders(id)` with `ON DELETE SET NULL` |
 | `is_pinned` | `boolean` | Defaults to `false` |
 | `created_at` | `timestamptz` | Defaults to `now()` |
 | `updated_at` | `timestamptz` | Defaults to `now()` |
 
-Enable RLS on `notes`. Add policies that authorize the authenticated user only for their own rows:
+Enable RLS on `notes` and use owner-scoped policies for SELECT, INSERT, UPDATE, and DELETE based on `auth.uid() = user_id`. Keep RLS enabled and avoid broad public policies.
 
-- **SELECT:** `auth.uid() = user_id`
-- **INSERT:** `auth.uid() = user_id`
-- **UPDATE:** `auth.uid() = user_id`
-- **DELETE:** `auth.uid() = user_id`
-
-Keep RLS enabled and avoid broad `public` policies. The application explicitly includes `user_id` filters, while RLS provides protection against direct or unintended cross-user access.
-
-The folder migration creates this separate table:
+The `folders` table stores each user's folders:
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | `uuid` | Primary key, defaults to `gen_random_uuid()` |
 | `user_id` | `uuid` | References `auth.users(id)` |
-| `name` | `text` | Required, unique per user |
+| `name` | `text` | Folder name, unique per user |
 | `created_at` | `timestamptz` | Defaults to `now()` |
 
-The additive migration is in [`supabase/migrations/20261206191300_add_note_folders.sql`](./supabase/migrations/20261206191300_add_note_folders.sql). It enables owner-only folder RLS, adds the nullable `notes.folder_id` foreign key with `ON DELETE SET NULL`, and validates that a folder belongs to the note owner. Apply it in the Supabase SQL Editor before using folder navigation; it is not applied by the app.
+The additive migration is in [`supabase/migrations/20261206191300_add_note_folders.sql`](./supabase/migrations/20261206191300_add_note_folders.sql). It enables owner-only folder RLS, adds the nullable `notes.folder_id` foreign key with `ON DELETE SET NULL`, and validates that a folder belongs to the note owner. Apply the migration in the Supabase SQL Editor before using folder navigation; it is not applied automatically by the app.
 
 ## Local setup
 
-1. Install dependencies:
+1. Clone the repository:
+
+   ```bash
+   git clone https://github.com/hiranmayer/NoteHub.git
+   cd NoteHub
+   ```
+
+2. Install dependencies:
 
    ```bash
    npm install
    ```
 
-2. Create `.env.local` in the project root.
+3. Create a `.env.local` file in the project root with your Supabase project credentials:
 
-3. Add these environment variable names:
-
-   ```text
-   VITE_SUPABASE_URL=
-   VITE_SUPABASE_PUBLISHABLE_KEY=
+   ```env
+   VITE_SUPABASE_URL=https://your-project.supabase.co
+   VITE_SUPABASE_PUBLISHABLE_KEY=your-supabase-publishable-key
    ```
 
-   Use Supabase project values from the project's API settings. Do not commit `.env.local` or actual credentials.
+   Get these values from your Supabase project's API settings. Use the publishable/anon key intended for client-side applications. **Never use or expose the Supabase `service_role` key in frontend code.** Do not commit `.env.local` or actual credentials.
 
 4. Start the development server:
 
@@ -104,6 +115,23 @@ The additive migration is in [`supabase/migrations/20261206191300_add_note_folde
    ```
 
 5. Open the local URL shown by Vite.
+
+## Deployment
+
+The production application is hosted on Vercel and connected to this GitHub repository.
+
+- Repository: `hiranmayer/NoteHub`
+- Production branch: `main`
+- Build command: `npm run build`
+- Output directory: `dist`
+- Install command: `npm install`
+
+Configure the following environment variables in the Vercel project settings for the required deployment environments:
+
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_PUBLISHABLE_KEY`
+
+After pushing a commit to `main`, Vercel can automatically create a new production deployment. Configure the production domain in Supabase Authentication's URL settings and add the deployed domain to the allowed redirect URLs as required by the authentication flow.
 
 ## Available scripts
 
@@ -114,10 +142,10 @@ npm run lint
 npm run preview
 ```
 
+## QA and testing
+
+The repository includes [`NOTEHUB_FINAL_QA_REPORT.md`](./NOTEHUB_FINAL_QA_REPORT.md), which documents the recorded QA results and the scope and limitations of those tests. The report records 23 passing checks, 0 failing checks, 1 blocked check, and 7 checks not run. Some checks were performed through the Supabase SDK rather than a fully authenticated browser session; consult the report for details.
+
 ## Screenshots
 
-Screenshots are not included yet.
-
-- `docs/screenshots/dashboard.png` - Dashboard and note cards
-- `docs/screenshots/editor.png` - Rich text editor modal
-- `docs/screenshots/mobile.png` - Mobile dashboard layout
+Add application screenshots in `docs/screenshots/` and link them here when available.
