@@ -4,10 +4,12 @@
 
 ## Live application
 
-**Production:** https://note-hub-coral-delta.vercel.app  
-**GitHub:** https://github.com/hiranmayer/NoteHub
+<https://note-hub-coral-delta.vercel.app>
 
-The application is deployed on Vercel. The production build is generated from the `main` branch.
+**[Open NoteHub — Live Demo](https://note-hub-coral-delta.vercel.app)**  
+**Source code:** [GitHub Repository](https://github.com/hiranmayer/NoteHub)
+
+NoteHub is deployed on Vercel and served from the production deployment. New commits pushed to the `main` branch trigger production deployments.
 
 ## Features
 
